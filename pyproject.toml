@@ -1,7 +1,7 @@
 [project]
 name = "etai-project"
 version = "0.1.0"
-description = "Add your description here"
+description = "Everything & Then Some: repeat-purchase classification and 90-day spend regression (ETAI 2026/27)"
 readme = "README.md"
 authors = [
     { name = "Eduardo", email = "eduardomm.cavalcante@gmail.com" }
@@ -10,18 +10,17 @@ requires-python = ">=3.12"
 dependencies = [
     "matplotlib>=3.11.2",
     "numpy>=2.5.4",
+    "optuna>=4.0",
     "pandas>=3.1.0",
+    "pyyaml>=6.0",
     "scikit-learn>=1.9.1",
     "scipy>=1.18.1",
     "seaborn>=0.13.2",
+    "xgboost>=2.0",
 ]
 
-[project.scripts]
-etai-project = "etai_project:main"
-
-[build-system]
-requires = ["uv_build>=0.12.11,<0.13.0"]
-build-backend = "uv_build"
+[tool.uv]
+package = false
 
 [dependency-groups]
 dev = [

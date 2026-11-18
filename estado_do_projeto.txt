@@ -1,0 +1,196 @@
+PROJETO ETAI 2026/27 - "Everything & Then Some"
+Estado da pipeline e próximos passos
+Entrega: 22 de dezembro, 18h00 (+0.15 valores por dia de antecedência, até 1 valor)
+=====================================================================
+
+
+1. OBJETIVO
+---------------------------------------------------------------------
+Duas pipelines (uma por tarefa) com uma base comum:
+  - Classificação: repeat_purchase_90d (volta a comprar em 90 dias?)
+    -> métrica do Kaggle: accuracy (confirmar na página "Evaluation")
+  - Regressão: spend_next_90d (quanto gasta nesses 90 dias), só para
+    quem o classificador prevê que volta.
+Base comum: carregar dados, limpeza, validação temporal.
+Específico de cada tarefa: modelos, métricas, pré-processamento
+aprendido, seleção de features, tuning, modelo guardado.
+
+
+2. O QUE JÁ ESTÁ FEITO
+---------------------------------------------------------------------
+
+2.1 Ambiente
+  - Projeto uv: pyproject.toml (sem [build-system] nem [project.scripts],
+    com [tool.uv] package = false), uv.lock, .python-version (3.12).
+  - Dependências: pandas, numpy, scipy, scikit-learn>=1.9, pyyaml,
+    optuna, xgboost, matplotlib, seaborn. Dev: jupyter, ipykernel.
+  - requirements.txt gerado com:
+      uv export --no-hashes --no-dev --no-emit-project -o requirements.txt
+    (repetir sempre que se acrescentar uma dependência, ex.: shap, lime)
+  - Não usar category-encoders (não está na lista de pacotes permitidos).
+
+2.2 Estrutura do repositório
+  data/raw/          os 4 CSV originais (fazer commit)
+  data/processed/    gerado pelo notebook 01 (pode ir para .gitignore)
+  notebooks/         01_data_exploration_cleaning, 02_cleaning
+  src/               __init__.py, preprocessing.py
+  config.yaml, pyproject.toml, uv.lock, requirements.txt, README.md
+
+2.3 Notebook 01 - EDA 
+  Descobertas principais:
+  - Treino: 2015-07 a 2025-02. Test: 2025-05 a 2026-10 (é o futuro).
+    94.5% das linhas do test são de clientes que já estão no treino.
+  - 65 linhas vazias no treino; nenhum duplicado real.
+  - Erros em 5 colunas (sentinela 1e9, sinais trocados, valor -4,
+    valores inflacionados), no treino e no test.
+  - NA estruturais (primeira compra, etc.) vs NA inesperados (~3%, MCAR).
+  - Targets verificados contra as compras seguintes do cliente
+    (0 contradições no rótulo; spend = soma do total_payable em 97.8%).
+  - Forte diferença treino/test (adversarial validation AUC 0.97),
+    sobretudo nas variáveis acumuladas.
+  - random_noise sem informação (teste de permutação).
+  Acrescentado na revisão: secção 3.1 (teste MCAR contra os outros
+  preditores, Cramér's V), secção 6.3 (consistência dos targets),
+  floor dos últimos 2 anos (59.3%), correções de redação.
+
+2.4 Notebook 02 - limpeza (testada) e src/preprocessing.py
+  Funções públicas:
+  - drop_empty_rows(df, data_config): remove as 65 linhas vazias.
+    SÓ NO TREINO e ANTES da limpeza.
+  - clean_dataset(df, cleaning_config) -> (df, log): toda a limpeza.
+    Muda nomes para snake_case, converte a data, repara os 5 campos,
+    tira espaços nas categóricas, contagens a inteiro (só sem NaN).
+    Chama, por esta ordem: _repair_recency_and_gap, _repair_prior_mean,
+    _repair_prior_max, _repair_spend_365d.
+  - split_features_target(df, data_config, task) -> (X, y, meta).
+    Tira sempre os dois targets do X. Regressão: só quem voltou e tem
+    spend (3 425 linhas). meta = ID, customer_id, purchase_date.
+  - rule_violations(df, cleaning_config): 24 regras, só verifica.
+  Testes que passam: 0 regras partidas depois de limpar; igual ao
+  notebook 01; test sem perder/reordenar linhas; idempotente; linha a
+  linha (1 270 linhas, 0 diferenças); funciona numa compra nova e num
+  cliente novo; split sem targets no X (34 features).
+  Fluxo:
+    treino: CSV raw -> drop_empty_rows -> clean_dataset -> split_features_target
+    test:   CSV raw ->                    clean_dataset -> split_features_target
+
+2.5 config.yaml (secções feitas)
+  - data:     caminhos, chaves, targets, non_feature_columns
+              (ID, customer_id, purchase_date, document_series)
+  - cleaning: rename, categorical_columns, integer_columns,
+              money_tolerance, mean_tolerance, sentinel_threshold
+
+2.6 Decisões já tomadas (e porquê)
+  - document_series fora: no treino muda com a data (proxy do tempo).
+  - random_noise FICA como feature de controlo: a seleção de features
+    dentro da pipeline tem de o remover sozinha.
+  - NA estruturais ficam NaN (não se inventa histórico).
+  - NA inesperados que sobram (4 categóricas ~3%, spend_365d 2% treino /
+    3.4% test): imputação simples DENTRO da pipeline.
+  - Outliers: NÃO se removem (são clientes reais; a regra 1.5xIQR apagaria
+    7-10% das linhas, os melhores clientes; no test nunca se remove).
+    Tratamento por modelo dentro da pipeline (árvores: nada; lineares:
+    log1p ou RobustScaler; clipping só se aprendido no fold).
+  - 196 clientes que voltaram sem spend: ficam na classificação, saem
+    da regressão.
+
+
+
+3. PRÓXIMOS PASSOS (POR ORDEM)
+---------------------------------------------------------------------
+Método para cada passo: primeiro um notebook para testar, depois as
+funções vão para src/, e o notebook confirma que o resultado é igual.
+
+PASSO 1 - Validação temporal  (notebook 03_validation, src/validation.py)
+  - Hold-out: compras de 2024-01-01 a 2025-02-15 (835 linhas). Usado
+    UMA vez, no fim (equivale ao test trancado das aulas).
+  - Folds no development (expanding window): validar 2019, 2020, 2021,
+    2022, 2023; treinar com tudo o que vem antes.
+  - Embargo de 90 dias: tirar do treino as compras dos 90 dias antes do
+    início da validação (o rótulo olha 90 dias para a frente). O próprio
+    enunciado faz isto entre treino e test (~98 dias).
+  - Folds = lista de (train_idx, val_idx) -> serve diretamente no cv= do
+    cross_validate / cross_val_score / tune_pipeline das aulas.
+  - Config: secção validation (data do hold-out, anos, embargo).
+  - Testar: nenhum índice em treino e validação ao mesmo tempo; embargo
+    respeitado; validação sempre depois do treino; hold-out fora de
+    todos os folds.
+  - Nota: o desvio-padrão entre folds vai ser maior (taxa de recompra
+    varia entre anos); o teste t corrigido passa a ser aproximação.
+
+PASSO 2 - Baselines (classificação)
+  - Dummy (floor) + regressão logística simples, com pré-processamento
+    por defeito, na validação temporal.
+  - Primeiro número honesto + scoreboard (como na W7).
+
+PASSO 3 - Pré-processamento aprendido  (build_preprocessor no preprocessing.py)
+  - Imputação, agrupar categorias raras (ex.: transport_method),
+    encoding (encoder aceita valores novos: há zonas novas no test),
+    scaling. Escolhas comparadas com a CV.
+  - Secção preprocessing no config (por tarefa).
+
+PASSO 4 - Feature engineering  (add_features no preprocessing.py, por linha)
+  Grupos ligáveis no config, cada um testado por ablation (com vs sem,
+  mesmos folds, teste t corrigido):
+  - Flags: is_first_purchase, cost_is_zero.
+  - Taxas/rácios (reduzem a diferença treino/test). Teste rápido:
+      purchases_per_year   AUC 0.748, drift 0.545 (melhor que a contagem)
+      pace_90_vs_365       AUC 0.601
+      spend_share_90_365   AUC 0.608
+      margin               AUC 0.568
+      overdue_ratio        AUC 0.532 (fraca sozinha)
+      current_vs_usual     AUC 0.512 (pode servir à regressão)
+    Divisões por zero -> NaN (nunca infinito).
+  - clientes.csv (join por customer_id), 3 versões a comparar:
+      a) sem nada; b) commercial_region + country_or_region;
+      c) b + flag island_missing.
+    Usar UM só nível geográfico. Nunca usar morada, rua, código postal,
+    nome da empresa, customer_type (vazio).
+  - Extra para a secção aberta: repetir a adversarial validation com as
+    features de taxa e mostrar que a diferença treino/test diminui.
+
+PASSO 5 - Pelo menos 5 algoritmos (classificação)
+  - Ex.: logística, árvore, random forest, gradient boosting /
+    HistGradientBoosting, XGBoost. Mesmos folds, teste t corrigido.
+  - Seleção de modelos com ROC-AUC (mais estável); reportar accuracy
+    contra o floor (~59-60% no período recente).
+
+PASSO 6 - Tuning
+  - Optuna + nested CV (W5), com folds interiores também temporais.
+  - Reportar o score nested (honesto), não o best_value.
+
+PASSO 7 - Seleção de features
+  - VoteSelector dentro da pipeline, min_votes afinado com o modelo (W8).
+  - O random_noise tem de ser removido em todos os folds.
+
+PASSO 8 - Limiar, hold-out e Kaggle
+  - Limiar que maximiza a accuracy na validação (NUNCA no leaderboard).
+  - Avaliar o hold-out uma única vez.
+  - Treinar de novo com o treino todo, prever o test, submeter no Kaggle.
+
+PASSO 9 - Regressão (mesmos passos 2-8, adaptados)
+  - >= 4 algoritmos (*Regressor), DummyRegressor como floor.
+  - TargetEncoder contínuo, KFold onde fizer sentido, predict em vez de
+    predict_proba, sem relatórios de fairness/classificação.
+  - Comparar spend bruto vs log(spend); métricas RMSE, MAE e R² em euros.
+  - Coerência: o regressor só é aplicado às linhas previstas como "volta".
+  - Análise de sensibilidade opcional: reconstruir os 176 spends em falta.
+
+PASSO 10 - Deployment
+  - train.py --task classification / --task regression (modelo guardado
+    em models/, prever nunca volta a treinar).
+  - predict.py: submissão Kaggle (ID, repeat_purchase_90d) + previsões de
+    spend (ID, repeat_purchase_90d, spend_next_90d) para quem volta.
+  - app.py: uma compra nova -> probabilidade, decisão, spend esperado.
+    Tem de funcionar para clientes novos e para clientes que voltam.
+  - config.yaml completo: data, cleaning, validation, classification,
+    regression, output.
+  - README com instruções para Mac e Windows (uv e pip).
+
+PASSO 11 - Explicabilidade e secção aberta
+  - SHAP (e/ou LIME) global e por cliente, para os dois modelos.
+  - Ideias: ablation study, estabilidade no tempo, calibração, incerteza
+    do spend, dashboard para a equipa comercial.
+
+
+

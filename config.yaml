@@ -1,0 +1,68 @@
+data:
+  train_path: "data/raw/train.csv"
+  test_path: "data/raw/test.csv"
+  customers_path: "data/raw/clientes.csv"
+  sample_submission_path: "data/raw/sample_submission.csv"
+  id_column: "ID"
+  customer_column: "customer_id"
+  date_column: "purchase_date"
+  classification_target: "repeat_purchase_90d"
+  regression_target: "spend_next_90d"      # only defined for customers who return; never a classification feature
+  # Kept with every row (identifiers, and the date that drives the time-based validation) but never used as features.
+  # document_series switches by date inside train (EDA 9.2): a calendar proxy, not a property of the purchase.
+  non_feature_columns: ["ID", "customer_id", "purchase_date", "document_series"]
+
+# Rule-based cleaning (EDA notebook, Sections 3-5). Row-wise only: nothing is learned from the data,
+# so it runs unchanged on train.csv, test.csv and a single new purchase.
+cleaning:
+  # ERP column names -> snake_case. Every rule in src/preprocessing.py uses the names on the right.
+  rename:
+    "Total a Pagar": "total_payable"
+    "Total Bruto": "total_gross"
+    "Total Liquido": "total_net"
+    "Total Imp_": "total_tax"
+    "Total Portes": "total_shipping"
+    "Total Desc_ Global": "discount_global"
+    "Total Desc_ Linha": "discount_line"
+    "Custo": "cost"
+    "N_ Detalhes": "n_lines"
+    "invoice_count_current_purchase": "n_invoices"
+  categorical_columns: ["payment_type", "salesperson", "commercial_zone", "transport_method", "warehouse", "document_series"]
+  # Cast to int only when the column has no missing value (a single new purchase may lack one).
+  integer_columns: ["n_lines", "n_invoices", "customer_tenure_days", "prior_purchase_count",
+                    "purchase_count_30d", "purchase_count_90d", "purchase_count_180d", "purchase_count_365d"]
+  money_tolerance: 0.011            # one cent of rounding when comparing money amounts
+  mean_tolerance: 0.05              # rounding of the stored prior mean vs prior_total / prior_count
+  sentinel_threshold: 1.0e+8        # values at or above this are the 1e9 placeholder, not real amounts
+
+
+cv:
+  scheme: "temporal"      # "temporal", "grouped" ou "stratified"
+  n_splits: 5
+  embargo_days: 90
+  random_state: 42
+
+preprocessing:
+  numeric_columns: [total_payable, total_gross, total_net, total_tax, total_shipping,
+                    discount_global, discount_line, cost, n_lines, n_invoices,
+                    days_since_previous_purchase, customer_tenure_days, prior_purchase_count,
+                    prior_mean_gap_days, prior_std_gap_days,
+                    prior_total_spend, prior_mean_purchase_value, prior_std_purchase_value,
+                    prior_min_purchase_value, prior_max_purchase_value,
+                    purchase_count_30d, purchase_count_90d, purchase_count_180d, purchase_count_365d,
+                    spend_30d, spend_90d, spend_180d, spend_365d,
+                    random_noise]
+  categorical_columns: [payment_type, salesperson, commercial_zone, transport_method, warehouse]
+  # heavy-tailed, non-negative columns (EDA Section 7.1, skew > 2)
+  log_columns: [total_payable, total_gross, total_net, total_tax, total_shipping,
+                discount_global, discount_line, cost, n_lines, n_invoices,
+                days_since_previous_purchase, prior_purchase_count, prior_mean_gap_days,
+                prior_std_gap_days, prior_total_spend, prior_mean_purchase_value,
+                prior_std_purchase_value, prior_min_purchase_value, prior_max_purchase_value,
+                purchase_count_30d, purchase_count_90d, purchase_count_180d, purchase_count_365d,
+                spend_30d, spend_90d, spend_180d, spend_365d]
+  log_transform: true
+  scaler: "standard"        # standard | robust | none
+  encoder: "target"         # onehot | target
+  min_frequency: 0.01       # one-hot: levels below 1% of the training rows -> "infrequent"
+  random_state: 42
