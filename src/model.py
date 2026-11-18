@@ -104,3 +104,4 @@ def build_pipeline(preprocessing_config: dict, model_config: dict, selection_con
                                              random_state=selection_config.get("random_state"))))
     steps.append(("model", build_model(model_config)))
     return Pipeline(steps, memory=memory)
+
