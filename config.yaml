@@ -41,6 +41,9 @@ cv:
   n_splits: 5
   embargo_days: 90
   random_state: 42
+  n_jobs = 1
+  selection_metric: "roc_auc"    # "roc_auc", "f1", "accuracy", "precision", "recall"
+  metrics: [accuracy, balanced_accuracy, precision, recall, f1, roc_auc, average_precision]
 
 preprocessing:
   numeric_columns: [total_payable, total_gross, total_net, total_tax, total_shipping,
@@ -105,3 +108,13 @@ feature_selection:
   enabled: false
   min_votes: 2
   random_state: 42
+
+
+# Which of the classification_models main.py trains, evaluates and saves.
+classification:
+  model: "logistic_regression"
+
+output:
+  results_dir: "results"
+  scoreboard: "results/runs.csv"
+  classifier_path: "models/classifier.joblib"
