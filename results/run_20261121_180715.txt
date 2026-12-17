@@ -1,0 +1,82 @@
+Run: 20261121_180715
+Task: classification (repeat_purchase_90d)
+Model: oblique_random_forest  type=oblique_random_forest  params={'n_estimators': 200, 'n_components': 10, 'min_samples_leaf': 20, 'random_state': 42, 'n_jobs': -1}
+Data: data/raw/train.csv
+CV: 5 temporal folds  embargo_days=90
+Metrics: ['accuracy', 'balanced_accuracy', 'precision', 'recall', 'f1', 'roc_auc', 'average_precision']
+Selection metric: roc_auc
+Preprocessing: encoder=target  scaler=standard  log_transform=True
+Feature selection: enabled=False  min_votes=2
+============================================================
+
+Hyperparameters from config.yaml: {'n_estimators': 200, 'n_components': 10, 'min_samples_leaf': 20, 'random_state': 42, 'n_jobs': -1}
+
+Cross-validation (5 folds, selection metric: roc_auc)
+
+ fold  train  validation   gap  accuracy  balanced_accuracy  precision  recall    f1  roc_auc  average_precision
+    1  0.890       0.784 0.106     0.728              0.717      0.760   0.781 0.771    0.784              0.844
+    2  0.904       0.783 0.121     0.699              0.690      0.685   0.807 0.741    0.783              0.831
+    3  0.909       0.799 0.110     0.714              0.705      0.744   0.768 0.756    0.799              0.861
+    4  0.912       0.776 0.136     0.687              0.683      0.670   0.788 0.724    0.776              0.810
+    5  0.913       0.799 0.115     0.730              0.715      0.770   0.788 0.779    0.799              0.861
+
+                   mean   std
+accuracy          0.712 0.019
+balanced_accuracy 0.702 0.015
+precision         0.726 0.046
+recall            0.786 0.014
+f1                0.754 0.022
+roc_auc           0.788 0.010
+average_precision 0.842 0.022
+
+roc_auc: train-validation gap mean = +0.118
+
+No-model floor (dummy, same folds) (5 folds, selection metric: roc_auc)
+
+ fold  train  validation   gap  accuracy  balanced_accuracy  precision  recall    f1  roc_auc  average_precision
+    1  0.500       0.500 0.000     0.584              0.500      0.584   1.000 0.738    0.500              0.584
+    2  0.500       0.500 0.000     0.534              0.500      0.534   1.000 0.696    0.500              0.534
+    3  0.500       0.500 0.000     0.576              0.500      0.576   1.000 0.731    0.500              0.576
+    4  0.500       0.500 0.000     0.520              0.500      0.520   1.000 0.685    0.500              0.520
+    5  0.500       0.500 0.000     0.604              0.500      0.604   1.000 0.753    0.500              0.604
+
+                   mean   std
+accuracy          0.564 0.035
+balanced_accuracy 0.500 0.000
+precision         0.564 0.035
+recall            1.000 0.000
+f1                0.721 0.029
+roc_auc           0.500 0.000
+average_precision 0.564 0.035
+
+roc_auc: train-validation gap mean = +0.000
+
+Out-of-fold predictions, 5390 validated rows (threshold 0.5):
+
+        predicted 0  predicted 1
+true 0         1447          904
+true 1          650         2389
+
+              precision    recall  f1-score   support
+
+           0       0.69      0.62      0.65      2351
+           1       0.73      0.79      0.75      3039
+
+    accuracy                           0.71      5390
+   macro avg       0.71      0.70      0.70      5390
+weighted avg       0.71      0.71      0.71      5390
+
+Final model: oblique_random_forest refit on all 6469 training rows, saved to models/classifier.joblib.
+Features kept: 42 of 42: customer_tenure_days, random_noise, total_payable, total_gross, total_net, total_tax, total_shipping, discount_global, discount_line, cost, n_lines, n_invoices, days_since_previous_purchase, prior_purchase_count, prior_mean_gap_days, prior_std_gap_days, prior_total_spend, prior_mean_purchase_value, prior_std_purchase_value, prior_min_purchase_value, prior_max_purchase_value, purchase_count_30d, purchase_count_90d, purchase_count_180d, purchase_count_365d, spend_30d, spend_90d, spend_180d, spend_365d, missingindicator_days_since_previous_purchase, missingindicator_prior_mean_gap_days, missingindicator_prior_std_gap_days, missingindicator_prior_mean_purchase_value, missingindicator_prior_std_purchase_value, missingindicator_prior_min_purchase_value, missingindicator_prior_max_purchase_value, missingindicator_spend_365d, payment_type, salesperson, commercial_zone, transport_method, warehouse
+
+Scoreboard:
+            run                  model feature_selection encoder   scaler  roc_auc   std  floor
+20261121_180046          random_forest               off  target standard    0.788 0.012  0.500
+20261121_180715  oblique_random_forest               off  target standard    0.788 0.010  0.500
+20261121_180453 hist_gradient_boosting               off  target standard    0.786 0.013  0.500
+20261121_173439    logistic_regression               off  target standard    0.784 0.008  0.500
+20261121_180608               adaboost               off  target standard    0.780 0.017  0.500
+20261121_173747                xgboost               off  target standard    0.777 0.019  0.500
+20261121_180337      gradient_boosting               off  target standard    0.767 0.020  0.500
+20261121_180659            naive_bayes               off  target standard    0.757 0.007  0.500
+20261121_180535          decision_tree               off  target standard    0.757 0.025  0.500

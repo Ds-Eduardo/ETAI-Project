@@ -1,0 +1,84 @@
+Run: 20261121_181514
+Task: classification (repeat_purchase_90d)
+Model: random_forest  type=random_forest  params={'n_estimators': 300, 'min_samples_leaf': 20, 'max_features': 'sqrt', 'random_state': 42, 'n_jobs': -1}
+Data: data/raw/train.csv
+CV: 5 temporal folds  embargo_days=90
+Metrics: ['accuracy', 'balanced_accuracy', 'precision', 'recall', 'f1', 'roc_auc', 'average_precision']
+Selection metric: roc_auc
+Preprocessing: encoder=target  scaler=standard  log_transform=True
+Feature selection: enabled=True  min_votes=2
+============================================================
+
+Hyperparameters from config.yaml: {'n_estimators': 300, 'min_samples_leaf': 20, 'max_features': 'sqrt', 'random_state': 42, 'n_jobs': -1}
+
+Cross-validation (5 folds, selection metric: roc_auc)
+
+ fold  train  validation   gap  accuracy  balanced_accuracy  precision  recall    f1  roc_auc  average_precision
+    1  0.803       0.783 0.019     0.715              0.705      0.752   0.765 0.758    0.783              0.837
+    2  0.832       0.779 0.053     0.702              0.696      0.696   0.785 0.738    0.779              0.823
+    3  0.839       0.800 0.040     0.723              0.716      0.758   0.762 0.760    0.800              0.862
+    4  0.849       0.773 0.076     0.687              0.685      0.682   0.747 0.713    0.773              0.808
+    5  0.840       0.802 0.038     0.724              0.719      0.788   0.742 0.764    0.802              0.865
+
+                   mean   std
+accuracy          0.710 0.015
+balanced_accuracy 0.704 0.014
+precision         0.735 0.044
+recall            0.760 0.017
+f1                0.747 0.021
+roc_auc           0.787 0.013
+average_precision 0.839 0.025
+
+roc_auc: train-validation gap mean = +0.045
+
+No-model floor (dummy, same folds) (5 folds, selection metric: roc_auc)
+
+ fold  train  validation   gap  accuracy  balanced_accuracy  precision  recall    f1  roc_auc  average_precision
+    1  0.500       0.500 0.000     0.584              0.500      0.584   1.000 0.738    0.500              0.584
+    2  0.500       0.500 0.000     0.534              0.500      0.534   1.000 0.696    0.500              0.534
+    3  0.500       0.500 0.000     0.576              0.500      0.576   1.000 0.731    0.500              0.576
+    4  0.500       0.500 0.000     0.520              0.500      0.520   1.000 0.685    0.500              0.520
+    5  0.500       0.500 0.000     0.604              0.500      0.604   1.000 0.753    0.500              0.604
+
+                   mean   std
+accuracy          0.564 0.035
+balanced_accuracy 0.500 0.000
+precision         0.564 0.035
+recall            1.000 0.000
+f1                0.721 0.029
+roc_auc           0.500 0.000
+average_precision 0.564 0.035
+
+roc_auc: train-validation gap mean = +0.000
+
+Out-of-fold predictions, 5390 validated rows (threshold 0.5):
+
+        predicted 0  predicted 1
+true 0         1519          832
+true 1          730         2309
+
+              precision    recall  f1-score   support
+
+           0       0.68      0.65      0.66      2351
+           1       0.74      0.76      0.75      3039
+
+    accuracy                           0.71      5390
+   macro avg       0.71      0.70      0.70      5390
+weighted avg       0.71      0.71      0.71      5390
+
+Final model: random_forest refit on all 6469 training rows, saved to models/classifier.joblib.
+Features kept: 8 of 42: total_tax, discount_line, prior_mean_gap_days, purchase_count_90d, purchase_count_365d, spend_90d, spend_365d, transport_method
+
+Scoreboard:
+            run                  model feature_selection encoder   scaler  roc_auc   std  floor
+20261121_180046          random_forest               off  target standard    0.788 0.012  0.500
+20261121_180715  oblique_random_forest               off  target standard    0.788 0.010  0.500
+20261121_181514          random_forest                on  target standard    0.787 0.013  0.500
+20261121_180453 hist_gradient_boosting               off  target standard    0.786 0.013  0.500
+20261121_173439    logistic_regression               off  target standard    0.784 0.008  0.500
+20261121_181415    logistic_regression                on  target standard    0.780 0.016  0.500
+20261121_180608               adaboost               off  target standard    0.780 0.017  0.500
+20261121_173747                xgboost               off  target standard    0.777 0.019  0.500
+20261121_180337      gradient_boosting               off  target standard    0.767 0.020  0.500
+20261121_180659            naive_bayes               off  target standard    0.757 0.007  0.500
+20261121_180535          decision_tree               off  target standard    0.757 0.025  0.500

@@ -1,0 +1,183 @@
+Run: 20261216_214723
+Task: classification (repeat_purchase_90d)
+Model: hist_gradient_boosting  type=hist_gradient_boosting  params={'learning_rate': 0.05, 'max_depth': 3, 'min_samples_leaf': 50, 'l2_regularization': 1.0, 'random_state': 42}
+Data: data/raw/train.csv
+CV: 5 temporal folds  embargo_days=90
+Metrics: ['accuracy', 'balanced_accuracy', 'precision', 'recall', 'f1', 'roc_auc', 'average_precision']
+Selection metric: roc_auc
+Preprocessing: encoder=target  scaler=standard  log_transform=True
+Tuning: True  n_trials=50  inner_splits=3
+Feature selection: enabled=True  min_votes=2
+Engineered features: {'rates': True, 'flags': False, 'customers': True, 'customer_columns': ['commercial_region', 'country_or_region'], 'island_missing': True}
+============================================================
+
+Hyperparameters from config.yaml: {'learning_rate': 0.05, 'max_depth': 3, 'min_samples_leaf': 50, 'l2_regularization': 1.0, 'random_state': 42}
+
+Cross-validation (default hyperparameters) (5 folds, selection metric: roc_auc)
+
+ fold  train  validation   gap  accuracy  balanced_accuracy  precision  recall    f1  roc_auc  average_precision
+    1  0.836       0.772 0.064     0.710              0.698      0.744   0.767 0.755    0.772              0.829
+    2  0.824       0.776 0.048     0.707              0.701      0.700   0.790 0.742    0.776              0.815
+    3  0.823       0.793 0.030     0.723              0.721      0.773   0.734 0.753    0.793              0.860
+    4  0.821       0.781 0.041     0.712              0.711      0.720   0.729 0.725    0.781              0.814
+    5  0.814       0.805 0.009     0.729              0.729      0.803   0.731 0.765    0.805              0.870
+
+                   mean   std
+accuracy          0.716 0.009
+balanced_accuracy 0.712 0.013
+precision         0.748 0.041
+recall            0.750 0.027
+f1                0.748 0.015
+roc_auc           0.785 0.014
+average_precision 0.838 0.026
+
+roc_auc: train-validation gap mean = +0.038
+
+No-model floor (dummy, same folds) (5 folds, selection metric: roc_auc)
+
+ fold  train  validation   gap  accuracy  balanced_accuracy  precision  recall    f1  roc_auc  average_precision
+    1  0.500       0.500 0.000     0.584              0.500      0.584   1.000 0.738    0.500              0.584
+    2  0.500       0.500 0.000     0.534              0.500      0.534   1.000 0.696    0.500              0.534
+    3  0.500       0.500 0.000     0.576              0.500      0.576   1.000 0.731    0.500              0.576
+    4  0.500       0.500 0.000     0.520              0.500      0.520   1.000 0.685    0.500              0.520
+    5  0.500       0.500 0.000     0.604              0.500      0.604   1.000 0.753    0.500              0.604
+
+                   mean   std
+accuracy          0.564 0.035
+balanced_accuracy 0.500 0.000
+precision         0.564 0.035
+recall            1.000 0.000
+f1                0.721 0.029
+roc_auc           0.500 0.000
+average_precision 0.564 0.035
+
+roc_auc: train-validation gap mean = +0.000
+
+Nested cross-validation (the tuning procedure, estimated honestly) (5 folds, selection metric: roc_auc)
+
+ fold  train  validation    gap  accuracy  balanced_accuracy  precision  recall    f1  roc_auc  average_precision  inner_best  inner_folds  model__learning_rate  model__max_iter  model__max_leaf_nodes  model__min_samples_leaf  model__l2_regularization  select__min_votes
+    1  0.791       0.782  0.009     0.708              0.687      0.724   0.808 0.764    0.782              0.836       0.710            2                 0.037               77                     10                      124                     0.059                  2
+    2  0.815       0.780  0.035     0.702              0.696      0.693   0.793 0.740    0.780              0.823       0.760            3                 0.020              176                     14                      142                     0.000                  1
+    3  0.810       0.795  0.015     0.718              0.713      0.761   0.744 0.752    0.795              0.861       0.775            3                 0.032              109                      5                       74                     0.000                  1
+    4  0.809       0.782  0.027     0.712              0.710      0.710   0.754 0.731    0.782              0.813       0.785            3                 0.012              424                      4                      133                     0.000                  2
+    5  0.798       0.802 -0.004     0.725              0.726      0.801   0.725 0.761    0.802              0.866       0.783            3                 0.016              118                     33                      169                     0.000                  2
+
+                   mean   std
+accuracy          0.713 0.009
+balanced_accuracy 0.706 0.015
+precision         0.738 0.043
+recall            0.765 0.035
+f1                0.750 0.014
+roc_auc           0.788 0.010
+average_precision 0.840 0.023
+
+roc_auc: train-validation gap mean = +0.017
+
+Tuning on all training rows (50 Optuna trials, metric: roc_auc)
+Best hyperparameters: {'model__learning_rate': 0.01875759614934989, 'model__max_iter': 164, 'model__max_leaf_nodes': 17, 'model__min_samples_leaf': 12, 'model__l2_regularization': 5.1933249251069585e-05, 'select__min_votes': 1}
+Best mean CV score:   0.792  (the maximum over all trials -- optimistic)
+
+Top 5 trials:
+ trial  mean roc_auc  model__l2_regularization  model__learning_rate  model__max_iter  model__max_leaf_nodes  model__min_samples_leaf  select__min_votes   std
+    11         0.792                     0.000                 0.019              164                     17                       12                  1 0.010
+    44         0.791                     0.000                 0.023              138                     12                       12                  1 0.010
+    49         0.791                     0.000                 0.024              137                     10                       19                  1 0.011
+    19         0.791                     0.000                 0.038              117                     16                       11                  1 0.010
+    25         0.791                     0.000                 0.021              163                     34                       14                  1 0.010
+
+Optimism check (nested CV):
+  tuning score inside the outer folds (inner_best) mean = 0.763
+  honest score on the outer folds (validation)     mean = 0.788
+  optimism = -0.025   -> report the honest one
+
+Out-of-fold predictions, 5390 validated rows (threshold 0.44):
+
+        predicted 0  predicted 1
+true 0         1237         1114
+true 1          517         2522
+
+              precision    recall  f1-score   support
+
+           0       0.71      0.53      0.60      2351
+           1       0.69      0.83      0.76      3039
+
+    accuracy                           0.70      5390
+   macro avg       0.70      0.68      0.68      5390
+weighted avg       0.70      0.70      0.69      5390
+
+Out-of-fold predictions, 5390 validated rows (threshold 0.5):
+
+        predicted 0  predicted 1
+true 0         1520          831
+true 1          716         2323
+
+              precision    recall  f1-score   support
+
+           0       0.68      0.65      0.66      2351
+           1       0.74      0.76      0.75      3039
+
+    accuracy                           0.71      5390
+   macro avg       0.71      0.71      0.71      5390
+weighted avg       0.71      0.71      0.71      5390
+
+Final model: hist_gradient_boosting refit on all 6469 training rows, saved to models/classifier.joblib.
+Features kept: 21 of 57: purchases_per_year, margin, overdue_ratio, island_missing, total_tax, discount_line, days_since_previous_purchase, prior_purchase_count, prior_mean_gap_days, prior_std_gap_days, prior_total_spend, prior_max_purchase_value, purchase_count_90d, purchase_count_180d, purchase_count_365d, spend_90d, spend_180d, spend_365d, salesperson, transport_method, commercial_region
+
+Scoreboard:
+            run                  model tuned                       features          anomaly feature_selection  roc_auc   std  untuned  floor
+20261216_195019          random_forest False rates+customers+island_missing             none               off    0.792 0.011    0.792  0.500
+20261130_172945  oblique_random_forest False rates+customers+island_missing             none                on    0.791 0.014    0.791  0.500
+20261130_172829          random_forest False rates+customers+island_missing             none                on    0.790 0.011    0.790  0.500
+20261129_194712          random_forest   NaN rates+customers+island_missing             none                on    0.790 0.011      NaN  0.500
+20261216_193708          random_forest False rates+customers+island_missing             none                on    0.790 0.011    0.790  0.500
+20261216_193406          random_forest False rates+customers+island_missing             none                on    0.790 0.011    0.790  0.500
+20261215_221629          random_forest False rates+customers+island_missing             none                on    0.790 0.011    0.790  0.500
+20261201_202556          random_forest  True rates+customers+island_missing             none               off    0.789 0.012    0.792  0.500
+20261201_224014          random_forest  True rates+customers+island_missing             none                on    0.789 0.010    0.790  0.500
+20261130_183049          random_forest  True rates+customers+island_missing             none                on    0.789 0.010    0.790  0.500
+20261202_101123          random_forest  True rates+customers+island_missing             none                on    0.789 0.010    0.790  0.500
+20261213_175106          random_forest  True rates+customers+island_missing             none                on    0.789 0.010    0.790  0.500
+20261213_180740          random_forest  True rates+customers+island_missing             none                on    0.789 0.010    0.790  0.500
+20261213_183140          random_forest  True rates+customers+island_missing             none                on    0.789 0.010    0.790  0.500
+20261130_175859          random_forest  True rates+customers+island_missing             none                on    0.789 0.011    0.790  0.500
+20261201_202233 hist_gradient_boosting  True rates+customers+island_missing             none               off    0.789 0.011    0.785  0.500
+20261216_195040  oblique_random_forest False rates+customers+island_missing             none               off    0.789 0.012    0.789  0.500
+20261216_213248 hist_gradient_boosting  True rates+customers+island_missing              lof                on    0.788 0.011    0.786  0.500
+20261216_214723 hist_gradient_boosting  True rates+customers+island_missing isolation_forest                on    0.788 0.010    0.785  0.500
+20261121_180046          random_forest   NaN                            NaN             none               off    0.788 0.012      NaN  0.500
+20261121_180715  oblique_random_forest   NaN                            NaN             none               off    0.788 0.010      NaN  0.500
+20261130_175338 hist_gradient_boosting  True rates+customers+island_missing             none                on    0.788 0.011    0.785  0.500
+20261130_182600 hist_gradient_boosting  True rates+customers+island_missing             none                on    0.788 0.012    0.785  0.500
+20261129_194516          random_forest   NaN                           base             none                on    0.787 0.013      NaN  0.500
+20261129_194615          random_forest   NaN                           base             none                on    0.787 0.013      NaN  0.500
+20261121_181514          random_forest   NaN                            NaN             none                on    0.787 0.013      NaN  0.500
+20261130_192937    logistic_regression  True rates+customers+island_missing             none               off    0.787 0.010    0.785  0.500
+20261130_175652          random_forest  True rates+customers+island_missing             none                on    0.787 0.010    0.790  0.500
+20261130_182238    logistic_regression  True rates+customers+island_missing             none                on    0.787 0.011    0.786  0.500
+20261130_174555    logistic_regression  True rates+customers+island_missing             none                on    0.786 0.009    0.786  0.500
+20261130_174322    logistic_regression  True rates+customers+island_missing             none                on    0.786 0.009    0.786  0.500
+20261130_173513    logistic_regression False rates+customers+island_missing             none                on    0.786 0.011    0.786  0.500
+20261121_180453 hist_gradient_boosting   NaN                            NaN             none               off    0.786 0.013      NaN  0.500
+20261130_173235 hist_gradient_boosting False rates+customers+island_missing             none                on    0.785 0.012    0.785  0.500
+20261216_194956    logistic_regression False rates+customers+island_missing             none               off    0.785 0.007    0.785  0.500
+20261216_195304 hist_gradient_boosting False rates+customers+island_missing             none               off    0.785 0.013    0.785  0.500
+20261121_173439    logistic_regression   NaN                            NaN             none               off    0.784 0.008      NaN  0.500
+20261121_181632 hist_gradient_boosting   NaN                            NaN             none                on    0.784 0.013      NaN  0.500
+20261129_184840 hist_gradient_boosting   NaN                            NaN             none                on    0.784 0.013      NaN  0.500
+20261130_175213 hist_gradient_boosting  True rates+customers+island_missing             none                on    0.784 0.011    0.785  0.500
+20261216_195114               adaboost False rates+customers+island_missing             none               off    0.782 0.014    0.782  0.500
+20261130_173059               adaboost False rates+customers+island_missing             none                on    0.780 0.013    0.780  0.500
+20261121_181415    logistic_regression   NaN                            NaN             none                on    0.780 0.016      NaN  0.500
+20261121_180608               adaboost   NaN                            NaN             none               off    0.780 0.017      NaN  0.500
+20261130_173404                xgboost False rates+customers+island_missing             none                on    0.779 0.017    0.779  0.500
+20261216_195327                xgboost False rates+customers+island_missing             none               off    0.778 0.015    0.778  0.500
+20261121_173747                xgboost   NaN                            NaN             none               off    0.777 0.019      NaN  0.500
+20261216_195202      gradient_boosting False rates+customers+island_missing             none               off    0.769 0.022    0.769  0.500
+20261130_173317            naive_bayes False rates+customers+island_missing             none                on    0.768 0.009    0.768  0.500
+20261121_180337      gradient_boosting   NaN                            NaN             none               off    0.767 0.020      NaN  0.500
+20261130_171955          decision_tree False rates+customers+island_missing             none                on    0.758 0.015    0.758  0.500
+20261121_180659            naive_bayes   NaN                            NaN             none               off    0.757 0.007      NaN  0.500
+20261121_180535          decision_tree   NaN                            NaN             none               off    0.757 0.025      NaN  0.500
+20261216_195316            naive_bayes False rates+customers+island_missing             none               off    0.756 0.016    0.756  0.500
+20261216_195008          decision_tree False rates+customers+island_missing             none               off    0.751 0.019    0.751  0.500
+20261130_171828                  dummy False rates+customers+island_missing             none                on    0.500 0.000    0.500  0.500

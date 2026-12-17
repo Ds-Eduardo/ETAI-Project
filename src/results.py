@@ -1,36 +1,47 @@
 """
-Saving each run's results to disk: the full report as a text file in `results/`, and one row
-per run in the scoreboard CSV (`results/runs.csv`), so runs can be compared later.
+Saving each run: its scores to the runs table, and its full report to disk
+
 """
+
 import os
 
 import pandas as pd
 
 
-def save_run(results_dir: str, run: str, config: dict, report_text: str) -> str:
+def save_run(results_dir: str, run: str, config: dict, report_text: str, task: str = "classification") -> str:
+
     """
     Writes one run's full report to `results_dir/run_<run>.txt` (the folder is created if
-    needed) and returns the path that was written. `run` is the run id built in main.py.
+    needed) and returns the path that was written.
     """
+
     os.makedirs(results_dir, exist_ok=True)
     path = os.path.join(results_dir, f"run_{run}.txt")
 
     cv = config["cv"]
+    task_config = config[task]
     prep = config["preprocessing"]
-    model_name = config["classification"]["model"]
-    model_cfg = config["classification_models"][model_name]
+    model_name = task_config["model"]
+    model_cfg = config[f"{task}_models"][model_name]
     selection = config.get("feature_selection") or {}
+    target = config["data"][f"{task}_target"]
+    metrics = task_config.get("metrics", cv["metrics"])
+    selection_metric = task_config.get("selection_metric", cv["selection_metric"])
+    extra = f"Target: log(1 + spend) inside the model={task_config.get('log_target', False)}\n" if task == "regression" else ""
     header = (
         f"Run: {run}\n"
-        f"Task: classification ({config['data']['classification_target']})\n"
+        f"Task: {task} ({target})\n"
         f"Model: {model_name}  type={model_cfg['type']}  params={model_cfg.get('params')}\n"
+        + extra +
         f"Data: {config['data']['train_path']}\n"
         f"CV: {cv['n_splits']} {cv['scheme']} folds  embargo_days={cv.get('embargo_days')}\n"
-        f"Metrics: {cv['metrics']}\n"
-        f"Selection metric: {cv['selection_metric']}\n"
+        f"Metrics: {metrics}\n"
+        f"Selection metric: {selection_metric}\n"
         f"Preprocessing: encoder={prep.get('encoder')}  scaler={prep.get('scaler')}  "
         f"log_transform={prep.get('log_transform')}\n"
+        f"Tuning: {config.get('tuning', {}).get('enabled', False)}  n_trials={config.get('tuning', {}).get('n_trials')}  inner_splits={config.get('tuning', {}).get('inner_splits')}\n"
         f"Feature selection: enabled={selection.get('enabled', False)}  min_votes={selection.get('min_votes')}\n"
+        f"Engineered features: {config.get('features')}\n"
         + "=" * 60 + "\n\n"
     )
 

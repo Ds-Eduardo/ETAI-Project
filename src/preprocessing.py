@@ -1,7 +1,7 @@
 """
 Preprocessing.
 
-For now this file holds the rule-based cleaning only. Every rule uses only the row itself, so
+Rule-based cleaning, row-wise feature engineering and the learned preprocessor. Every rule uses only the row itself, so
 `clean_dataset` runs unchanged on train.csv, on test.csv and on a single new purchase in the
 client interface; nothing is learned from the data. The rules come from the EDA notebook
 (notebooks/01_data_exploration_cleaning.ipynb, Sections 3-5) and were tested in
@@ -16,74 +16,86 @@ import numpy as np
 import pandas as pd
 from sklearn.compose import ColumnTransformer
 from sklearn.impute import SimpleImputer
+from sklearn.neighbors import LocalOutlierFactor
+from sklearn.ensemble import IsolationForest
+from sklearn.base import BaseEstimator, TransformerMixin
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import (FunctionTransformer, OneHotEncoder, RobustScaler,
                                    StandardScaler, TargetEncoder)
-
+from sklearn.model_selection import KFold
 
 def _more_than_2_decimals(s: pd.Series) -> pd.Series:
+
     """
-    True where a money amount has more than 2 decimals. The ERP stores money to the cent, so
-    extra decimals are the fingerprint of a manipulated (multiplied) value.
+    True where a money amount has more than 2 decimals.
     """
+
     return s.notna() & ((s * 100 - np.round(s * 100)).abs() > 1e-3)
 
 
 def _true_prior_mean(df: pd.DataFrame) -> pd.Series:
+
     """prior_total_spend / prior_purchase_count; NaN for a first purchase (no history)."""
+
     n = df["prior_purchase_count"]
     return df["prior_total_spend"] / n.where(n > 0)
 
 
 def rule_violations(df: pd.DataFrame, cleaning_config: dict) -> pd.DataFrame:
+   
     """
     One boolean column per business rule (True = the row breaks it). Missing values never break
     a rule. Used to diagnose the raw data and to check that the cleaned data breaks none.
     """
+
     tol = cleaning_config["money_tolerance"]
     sentinel = cleaning_config["sentinel_threshold"]
     n = df["prior_purchase_count"]
     true_mean = _true_prior_mean(df)
+
     money = ["total_payable", "total_gross", "total_net", "total_tax", "total_shipping",
              "discount_global", "discount_line", "cost"]
     counts = ["purchase_count_30d", "purchase_count_90d", "purchase_count_180d", "purchase_count_365d"]
     spends = ["spend_30d", "spend_90d", "spend_180d"]
-    v = {}
-    # current purchase: accounting identities
-    v["payable != net + tax"] = (df["total_payable"] - (df["total_net"] + df["total_tax"])).abs() > tol
-    v["net != gross - discounts"] = (df["total_net"] - (df["total_gross"] - df["discount_line"]
-                                                        - df["discount_global"])).abs() > tol
-    v["negative current money"] = (df[money] < 0).any(axis=1)
-    v["n_lines < n_invoices"] = df["n_lines"] < df["n_invoices"]
-    # rolling windows must be nested
-    v["rolling counts not nested"] = (df[counts].diff(axis=1).iloc[:, 1:] < 0).any(axis=1)
-    v["rolling spend not nested (30-180d)"] = (df[spends].diff(axis=1).iloc[:, 1:] < -tol).any(axis=1)
-    v["count_365d > prior count"] = df["purchase_count_365d"] > n
-    # recency, tenure and gaps
-    v["days_since < 0"] = df["days_since_previous_purchase"] < 0
-    v["days_since > tenure"] = df["days_since_previous_purchase"] > df["customer_tenure_days"]
-    v["mean_gap < 0"] = df["prior_mean_gap_days"] < 0
-    gap_identity = (df["prior_mean_gap_days"] * (n - 1)
-                    - (df["customer_tenure_days"] - df["days_since_previous_purchase"])).abs() > 0.5
-    v["gap/recency/tenure identity"] = gap_identity & (n >= 2)
-    v["recency vs rolling counts"] = pd.concat(
-        [((df["days_since_previous_purchase"] <= w) & (df[f"purchase_count_{w}d"] == 0))
-         | ((df["days_since_previous_purchase"] > w) & (df[f"purchase_count_{w}d"] > 0))
-         for w in (30, 90, 180, 365)], axis=1).any(axis=1)
-    # historical value
-    v["prior_mean != total / count"] = ((df["prior_mean_purchase_value"] - true_mean).abs()
-                                        > cleaning_config["mean_tolerance"])
-    v["prior_max > prior_total"] = df["prior_max_purchase_value"] > df["prior_total_spend"] + tol
-    v["prior_max < prior_mean"] = df["prior_max_purchase_value"] < true_mean - tol
-    v["prior_max > 2 decimals"] = _more_than_2_decimals(df["prior_max_purchase_value"])
-    v["prior_min > prior_max"] = df["prior_min_purchase_value"] > df["prior_max_purchase_value"] + tol
-    # spend_365d
-    v["spend_365d < 0"] = df["spend_365d"] < 0
-    v["spend_365d sentinel"] = df["spend_365d"] >= sentinel
-    v["spend_365d > prior_total"] = df["spend_365d"] > df["prior_total_spend"] + tol
-    v["spend_365d < spend_180d"] = df["spend_365d"] < df["spend_180d"] - tol
-    v["spend_365d > 2 decimals"] = _more_than_2_decimals(df["spend_365d"])
-    return pd.DataFrame(v)
+
+    v = pd.DataFrame(index=df.index)
+    v["payable"] = (df["total_payable"] - (df["total_net"] + df["total_tax"])).abs() > tol
+    v["net"] = (df["total_net"] - (df["total_gross"] - df["discount_line"] - df["discount_global"])).abs() > tol
+    v["neg_money"] = (df[money] < 0).any(axis=1)
+    v["lines_invoices"] = df["n_lines"] < df["n_invoices"]
+
+    # Windows that could be fit inside the 365d window
+    v["counts_nested"] = (df[counts].diff(axis=1).iloc[:, 1:] < 0).any(axis=1)
+    v["spend_nested"] = (df[spends].diff(axis=1).iloc[:, 1:] < -tol).any(axis=1)
+    v["count365"] = df["purchase_count_365d"] > n
+
+    days = df["days_since_previous_purchase"]
+    v["days_neg"] = days < 0
+    v["days_tenure"] = days > df["customer_tenure_days"]
+    v["gap_neg"] = df["prior_mean_gap_days"] < 0
+    gap_err = (df["prior_mean_gap_days"] * (n - 1) - (df["customer_tenure_days"] - days)).abs()
+    v["gap_identity"] = (gap_err > 0.5) & (n >= 2)
+
+    rec = pd.Series(False, index=df.index)
+    for w in [30, 90, 180, 365]:
+        c = df[f"purchase_count_{w}d"]
+        rec = rec | ((days <= w) & (c == 0)) | ((days > w) & (c > 0))
+    v["recency"] = rec
+
+    #Median and max in history
+    v["mean"] = (df["prior_mean_purchase_value"] - true_mean).abs() > cleaning_config["mean_tolerance"]
+    v["max_total"] = df["prior_max_purchase_value"] > df["prior_total_spend"] + tol
+    v["max_mean"] = df["prior_max_purchase_value"] < true_mean - tol
+    v["max_dec"] = _more_than_2_decimals(df["prior_max_purchase_value"])
+    v["min_max"] = df["prior_min_purchase_value"] > df["prior_max_purchase_value"] + tol
+
+    s = df["spend_365d"]
+    v["s365_neg"] = s < 0
+    v["s365_sentinel"] = s >= sentinel
+    v["s365_total"] = s > df["prior_total_spend"] + tol
+    v["s365_180"] = s < df["spend_180d"] - tol
+    v["s365_dec"] = _more_than_2_decimals(s)
+    return v
 
 
 def _repair_recency_and_gap(d: pd.DataFrame, log: dict) -> None:
@@ -112,11 +124,8 @@ def _repair_recency_and_gap(d: pd.DataFrame, log: dict) -> None:
 
 
 def _repair_prior_mean(d: pd.DataFrame, cleaning_config: dict, log: dict) -> None:
-    """
-    prior_mean_purchase_value is always recomputed as prior_total_spend / prior_purchase_count:
-    the identity reproduces every valid value, and fixes the sentinel, sign-flipped, inflated
-    and blank values at once (NaN for a first purchase, where it is undefined).
-    """
+    """Recompute prior mean as total / count. Fixes the bad and missing values, NaN if no previous purchases."""
+
     true_mean = _true_prior_mean(d)
     before = d["prior_mean_purchase_value"]
     changed = ((before - true_mean).abs() > cleaning_config["mean_tolerance"]) | (before.isna() & true_mean.notna())
@@ -189,7 +198,7 @@ def clean_dataset(df: pd.DataFrame, cleaning_config: dict):
     log = {"rows": len(d)}
     d["purchase_date"] = pd.to_datetime(d["purchase_date"], errors="coerce")
 
-    # Order matters: invalid values are removed before the identities that use them are applied.
+    # Order matters: clean first, then recompute
     _repair_recency_and_gap(d, log)
     _repair_prior_mean(d, cleaning_config, log)
     _repair_prior_max(d, cleaning_config, log)
@@ -200,7 +209,7 @@ def clean_dataset(df: pd.DataFrame, cleaning_config: dict):
             filled = d[col].notna()                         # works even if the column is all NaN
             d.loc[filled, col] = d.loc[filled, col].astype(str).str.strip()
     for col in cleaning_config.get("integer_columns", []):
-        if col in d.columns and d[col].notna().all():      # a new purchase may lack a count
+        if col in d.columns and d[col].notna().all():     
             d[col] = d[col].astype("int64")
     return d, pd.Series(log)
 
@@ -247,10 +256,110 @@ def split_features_target(df: pd.DataFrame, data_config: dict, task: str):
 
 
 
-# ---------------------------------------------------------------------------------------------
-# Learned preprocessing (fitted inside the model Pipeline, so only on each training fold)
-# Decisions from the EDA notebook, Section 11.1 (rows 3, 4, 9 and Section 7.1).
-# ---------------------------------------------------------------------------------------------
+## Feature engineering (row by row, groups turned on/off in config.yaml)
+
+
+RATE_FEATURES = ["purchases_per_year", "pace_90_vs_365", "spend_share_90_365", "margin",
+                 "overdue_ratio", "current_vs_usual"]
+FLAG_FEATURES = ["is_first_purchase", "cost_is_zero"]
+HISTORY_FEATURES = ["prior_return_rate"]
+
+def _ratio(numerator: pd.Series, denominator: pd.Series) -> pd.Series:
+    """numerator / denominator, NaN where the denominator is 0 or missing."""
+    return numerator / denominator.where(denominator > 0)
+
+def prior_return_rate(df: pd.DataFrame, history: pd.DataFrame, customer_key: str = "customer_id",
+                      date_column: str = "purchase_date", target: str = "repeat_purchase_90d") -> pd.Series:
+     """    For each purchase of `df`: the share of the customer's EARLIER purchases in `history` (the    
+     training data) after which they bought again within 90 days, i.e. the mean of their earlier    
+     labels. Only purchases dated strictly before the current one count. Every such label is    
+     already known on the current date: either its 90-day window has closed, or the current    
+     purchase itself falls inside it (and then the label is 1). So no future information is used,    
+     in cross-validation or on test.csv. NaN when the customer has no earlier purchase in `history`    
+     (the pipeline's imputer fills it and its missing-value indicator flags it).    
+     """
+     past = history[[customer_key, date_column, target]].dropna(subset=[target])    
+     past = past.assign(**{date_column: pd.to_datetime(past[date_column])})    
+     rows = pd.DataFrame({customer_key: df[customer_key].values,                         
+                          date_column: pd.to_datetime(df[date_column]).values, "_row": np.arange(len(df))})    
+     pairs = rows.merge(past, on=customer_key, how="inner", suffixes=("", "_past"))    
+     pairs = pairs[pairs[f"{date_column}_past"] < pairs[date_column]]    
+     rate = pairs.groupby("_row")[target].mean()    
+     return pd.Series(rate.reindex(np.arange(len(df))).to_numpy(dtype=float), index=df.index)
+
+def add_features(df: pd.DataFrame, features_config: dict, customers: pd.DataFrame = None,                 
+                 customer_key: str = "customer_id", history: pd.DataFrame = None,                 
+                 date_column: str = "purchase_date", target: str = "repeat_purchase_90d") -> pd.DataFrame:
+    """
+    Add the engineered features (rates, flags, customer info, return history) that are on in the config.
+    Rates instead of totals because totals grow with time and test is later (EDA 9.3).
+    """
+    cfg = features_config or {}
+    d = df.copy()
+    if cfg.get("rates"):
+        d["purchases_per_year"] = _ratio(d["prior_purchase_count"], d["customer_tenure_days"] / 365.25)
+        d["pace_90_vs_365"] = _ratio(d["purchase_count_90d"], d["purchase_count_365d"] / 4)
+        d["spend_share_90_365"] = _ratio(d["spend_90d"], d["spend_365d"])
+        d["margin"] = _ratio(d["total_net"] - d["cost"], d["total_net"])
+        d["overdue_ratio"] = _ratio(d["days_since_previous_purchase"], d["prior_mean_gap_days"])
+        d["current_vs_usual"] = _ratio(d["total_payable"], d["prior_mean_purchase_value"])
+    if cfg.get("flags"):
+        d["is_first_purchase"] = (d["prior_purchase_count"] == 0).astype(int)
+        d["cost_is_zero"] = (d["cost"] == 0).astype(int)
+    if cfg.get("customers"):
+        if customers is None:
+            raise ValueError("features.customers is on: pass the clientes.csv table as `customers`")
+        columns = list(cfg.get("customer_columns", []))
+        extra = ["island"] if cfg.get("island_missing") else []
+        table = customers[[customer_key] + columns + extra].drop_duplicates(customer_key).set_index(customer_key)
+        d = d.join(table, on=customer_key)                   
+        if cfg.get("island_missing"):
+            d["island_missing"] = d.pop("island").isna().astype(int)
+        if cfg.get("return_history"):        
+            d["prior_return_rate"] = prior_return_rate(d, df if history is None else history,
+                                                       customer_key, date_column, target)    
+    return d
+
+
+def engineered_columns(features_config: dict):
+    """(numeric, categorical) columns that add_features creates with this configuration."""
+    cfg = features_config or {}
+    numeric = (RATE_FEATURES if cfg.get("rates") else []) + (FLAG_FEATURES if cfg.get("flags") else [])
+    numeric += HISTORY_FEATURES if cfg.get("return_history") else []
+    categorical = []
+    if cfg.get("customers"):
+        categorical += list(cfg.get("customer_columns", []))
+        numeric += ["island_missing"] if cfg.get("island_missing") else []
+    return numeric, categorical
+
+
+def with_engineered_columns(preprocessing_config: dict, features_config: dict) -> dict:
+
+    """Add the engineered columns to the column lists (otherwise the ColumnTransformer drops them)."""
+
+
+    numeric, categorical = engineered_columns(features_config)
+    cfg = dict(preprocessing_config)
+    cfg["numeric_columns"] = list(cfg["numeric_columns"]) + [c for c in numeric if c not in cfg["numeric_columns"]]
+    cfg["categorical_columns"] = (list(cfg.get("categorical_columns", []))
+                                  + [c for c in categorical if c not in cfg.get("categorical_columns", [])])
+    return cfg
+
+
+def describe_features(features_config: dict) -> str:
+    """Short label of the feature groups that are on, for the scoreboard."""
+    cfg = features_config or {}
+    groups = [g for g in ("rates", "flags", "customers") if cfg.get(g)]
+    if cfg.get("customers") and cfg.get("island_missing"):
+        groups.append("island_missing")
+    if cfg.get("return_history"):
+        groups.append("return_history")
+    return "+".join(groups) if groups else "base"
+
+
+
+# Preprocessing inside the pipeline (fit on the train fold only)
+
 _SCALERS = {
     "standard": StandardScaler,
     "robust": RobustScaler,
@@ -268,19 +377,17 @@ def _encoder(name: str, min_frequency, random_state: int):
         return OneHotEncoder(handle_unknown="infrequent_if_exist", min_frequency=min_frequency,
                              sparse_output=False)
     if name == "target":
-        return TargetEncoder(random_state=random_state)
+        return TargetEncoder(cv=KFold(5, shuffle=True, random_state=random_state))
     raise ValueError(f"Unknown encoder: {name}. Options: onehot, target")
 
 
 def build_preprocessor(preprocessing_config: dict) -> ColumnTransformer:
-    """
-    Numeric columns:     [log1p for the heavy-tailed ones] -> median imputation + missing
-                         indicators -> scaling.
-    Categorical columns: "missing" as its own level -> one-hot with rare-level grouping, or
-                         target encoding. Both handle levels that only appear in test.
-    Every statistic (medians, scales, frequent levels, level rates) is learned in fit(), so on the
-    training part of each fold only.
-    """
+
+
+    """Numeric: optional log1p, median imputation with indicators, scaling.
+    Categorical: 'missing' as a level, then onehot or target encoding.
+    Everything is fit on the train fold only."""
+
     cfg = preprocessing_config
     numeric = cfg["numeric_columns"]
     log_cols = [c for c in cfg.get("log_columns", []) if c in numeric] if cfg.get("log_transform", False) else []
@@ -307,3 +414,45 @@ def build_preprocessor(preprocessing_config: dict) -> ColumnTransformer:
     if cfg.get("categorical_columns"):
         transformers.append(("cat", categorical, cfg["categorical_columns"]))
     return ColumnTransformer(transformers, remainder="drop", verbose_feature_names_out=False)
+
+
+class AnomalyScore(TransformerMixin, BaseEstimator):
+    """
+    Appends one column, `anomaly_score`, to the preprocessed features: how unusual each row is
+    compared with the training rows (higher = more unusual). `method` is "isolation_forest"
+    (the score is the theory's s(x), about 0.5 for ordinary rows and close to 1 for anomalies)
+    or "lof" (the Local Outlier Factor, about 1 for ordinary rows; `n_neighbors` should be
+    larger than the largest group of identical rows). The detector is fitted on the training
+    rows only and then scores any rows, so it runs unchanged in CV and on data to predict.
+    """
+
+    def __init__(self, method: str = "isolation_forest", n_neighbors: int = 20, random_state=None):
+        self.method = method
+        self.n_neighbors = n_neighbors
+        self.random_state = random_state
+
+    def fit(self, X, y=None):
+        if self.method == "isolation_forest":
+            self.detector_ = IsolationForest(random_state=self.random_state)
+        elif self.method == "lof":
+            self.detector_ = LocalOutlierFactor(n_neighbors=self.n_neighbors, novelty=True)
+        else:
+            raise ValueError(f"Unknown anomaly method: {self.method}. Options: isolation_forest, lof")
+        self.detector_.fit(X)
+        self.n_features_in_ = np.asarray(X).shape[1]
+        return self
+
+    def fit_transform(self, X, y=None):
+        """Fits on X and scores it. LOF scores its own training rows without counting each row as its own neighbour."""
+        self.fit(X)
+        if self.method == "lof":
+            return np.column_stack([X, -self.detector_.negative_outlier_factor_])
+        return self.transform(X)
+
+    def transform(self, X):
+        return np.column_stack([X, -self.detector_.score_samples(X)])
+
+    def get_feature_names_out(self, input_features=None):
+        if input_features is None:
+            input_features = [f"x{i}" for i in range(self.n_features_in_)]
+        return np.append(np.asarray(input_features, dtype=object), "anomaly_score")

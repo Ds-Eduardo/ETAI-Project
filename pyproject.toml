@@ -8,6 +8,7 @@ authors = [
 ]
 requires-python = ">=3.12"
 dependencies = [
+    "lime>=0.2.0.1",
     "matplotlib>=3.11.2",
     "numpy>=2.5.4",
     "optuna>=4.0",
@@ -16,6 +17,7 @@ dependencies = [
     "scikit-learn>=1.9.1",
     "scipy>=1.18.1",
     "seaborn>=0.13.2",
+    "shap>=0.54.1",
     "xgboost>=2.0",
 ]
 

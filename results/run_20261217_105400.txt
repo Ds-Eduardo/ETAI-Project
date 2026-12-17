@@ -1,0 +1,125 @@
+Run: 20261217_105400
+Task: regression (spend_next_90d)
+Model: hist_gradient_boosting  type=hist_gradient_boosting  params={'learning_rate': 0.05, 'max_depth': 3, 'min_samples_leaf': 50, 'l2_regularization': 1.0, 'random_state': 42}
+Target: log(1 + spend) inside the model=True
+Data: data/raw/train.csv
+CV: 5 temporal folds  embargo_days=90
+Metrics: ['neg_root_mean_squared_error', 'neg_mean_absolute_error', 'r2']
+Selection metric: neg_mean_absolute_error
+Preprocessing: encoder=target  scaler=standard  log_transform=True
+Tuning: True  n_trials=50  inner_splits=3
+Feature selection: enabled=False  min_votes=2
+Engineered features: {'rates': True, 'flags': False, 'customers': True, 'customer_columns': ['commercial_region', 'country_or_region'], 'island_missing': True, 'return_history': True}
+============================================================
+
+Hyperparameters from config.yaml: {'learning_rate': 0.05, 'max_depth': 3, 'min_samples_leaf': 50, 'l2_regularization': 1.0, 'random_state': 42}
+
+Cross-validation (default hyperparameters) (5 folds, selection metric: neg_mean_absolute_error)
+
+ fold     train  validation     gap  neg_root_mean_squared_error  neg_mean_absolute_error     r2
+    1  -650.456   -1378.239 727.783                    -2236.884                -1378.239 -0.145
+    2  -852.952   -1377.255 524.303                    -2425.109                -1377.255  0.059
+    3  -961.219   -1368.081 406.862                    -2494.254                -1368.081  0.243
+    4  -980.602   -1249.477 268.875                    -2368.968                -1249.477  0.311
+    5 -1012.658   -1159.381 146.723                    -2451.373                -1159.381  0.356
+
+                                 mean    std
+neg_root_mean_squared_error -2395.318 99.516
+neg_mean_absolute_error     -1306.487 98.540
+r2                              0.165  0.207
+
+neg_mean_absolute_error: train-validation gap mean = +414.909
+
+No-model floor (dummy, same folds) (5 folds, selection metric: neg_mean_absolute_error)
+
+ fold     train  validation     gap  neg_root_mean_squared_error  neg_mean_absolute_error     r2
+    1  -875.148   -1553.584 678.436                    -2480.213                -1553.584 -0.407
+    2 -1228.701   -1569.624 340.923                    -2722.003                -1569.624 -0.186
+    3 -1344.726   -1814.620 469.894                    -3150.266                -1814.620 -0.208
+    4 -1444.071   -1711.995 267.925                    -3086.564                -1711.995 -0.169
+    5 -1493.488   -1665.894 172.406                    -3262.319                -1665.894 -0.140
+
+                                 mean     std
+neg_root_mean_squared_error -2940.273 327.303
+neg_mean_absolute_error     -1663.143 107.341
+r2                             -0.222   0.106
+
+neg_mean_absolute_error: train-validation gap mean = +385.917
+
+Nested cross-validation (the tuning procedure, estimated honestly) (5 folds, selection metric: neg_mean_absolute_error)
+
+ fold    train  validation     gap  neg_root_mean_squared_error  neg_mean_absolute_error     r2  inner_best  inner_folds  model__regressor__learning_rate  model__regressor__max_iter  model__regressor__max_leaf_nodes  model__regressor__min_samples_leaf  model__regressor__l2_regularization
+    1 -668.780   -1357.350 688.570                    -2216.562                -1357.350 -0.124    -729.445            2                            0.062                         129                                20                                  90                                0.662
+    2 -757.912   -1399.488 641.576                    -2454.267                -1399.488  0.036   -1174.144            3                            0.161                          77                                11                                  55                                0.000
+    3 -960.208   -1353.505 393.297                    -2462.442                -1353.505  0.262   -1302.487            3                            0.044                         118                                 6                                  43                                0.000
+    4 -936.428   -1257.126 320.698                    -2391.244                -1257.126  0.298   -1333.433            3                            0.166                         104                                 5                                 120                                0.000
+    5 -887.889   -1145.912 258.023                    -2374.423                -1145.912  0.396   -1224.708            3                            0.191                          72                                49                                  39                                0.001
+
+                                 mean     std
+neg_root_mean_squared_error -2379.788  98.972
+neg_mean_absolute_error     -1302.676 101.974
+r2                              0.174   0.212
+
+neg_mean_absolute_error: train-validation gap mean = +460.433
+
+Tuning on all training rows (50 Optuna trials, metric: neg_mean_absolute_error)
+Best hyperparameters: {'model__regressor__learning_rate': 0.059224278607135784, 'model__regressor__max_iter': 142, 'model__regressor__max_leaf_nodes': 4, 'model__regressor__min_samples_leaf': 92, 'model__regressor__l2_regularization': 1.420757032405532}
+Best mean CV score:   -1287.001  (the maximum over all trials -- optimistic)
+
+Top 5 trials:
+ trial  mean neg_mean_absolute_error  model__regressor__l2_regularization  model__regressor__learning_rate  model__regressor__max_iter  model__regressor__max_leaf_nodes  model__regressor__min_samples_leaf    std
+    47                     -1287.001                                1.421                            0.059                         142                                 4                                  92 46.525
+    38                     -1290.158                                6.718                            0.044                         156                                 6                                  92 41.241
+    49                     -1290.448                                0.958                            0.070                         112                                 5                                  86 56.012
+    29                     -1293.304                                9.187                            0.084                         178                                 4                                 134 33.669
+    41                     -1294.818                                3.602                            0.047                         117                                 4                                  91 45.542
+
+Optimism check (nested CV):
+  tuning score inside the outer folds (inner_best) mean = -1152.843
+  honest score on the outer folds (validation)     mean = -1302.676
+  optimism = +149.833   -> report the honest one
+
+Out-of-fold predictions, 2850 validated rows (euros):
+  RMSE 2,381.4   MAE 1,302.7   median absolute error 597.2   R² 0.221
+  true spend: median 1,056.6, mean 2,050.8   |   predicted: median 777.1, mean 1,248.0
+
+MAE by quartile of the true spend:
+               rows  true_median     MAE
+quartile                                
+Q1 (smallest)   713        153.4   404.2
+Q2              712        634.8   390.5
+Q3              713      1,708.3   867.2
+Q4 (largest)    712      4,712.1 3,550.6
+
+Spend intervals [0.1, 0.9] quantiles (nominal coverage 80%), out-of-fold, 2850 validated rows:
+  quantile regressors: coverage 71.9%   below the interval 10.5% (target 10%)   above 17.6% (target 10%)   median width 2,499.5 euros
+  conformalized, walk-forward (folds 2-5): coverage 89.1% (quantile regressors alone: 75.7%)
+  margin stored with the final model (all validated rows): +0.250 on log(1 + spend) (about x1.28 on the upper bound, /1.28 on the lower)
+
+By fold:
+      rows  coverage  median_width  margin (earlier folds)  coverage conformal  median_width conformal
+fold                                                                                                  
+1      570     0.563     1,762.468                     NaN                 NaN                     NaN
+2      570     0.646     2,531.399                   0.624               0.839               5,321.490
+3      570     0.747     2,775.449                   0.536               0.923               5,138.758
+4      570     0.811     2,838.275                   0.395               0.902               4,346.988
+5      570     0.826     2,827.971                   0.314               0.900               4,017.157
+
+Final model: hist_gradient_boosting refit on all 3425 training rows, saved to models/regressor.joblib.
+Spend intervals ([0.1, 0.9] quantiles) refit and saved to models/regressor_interval.joblib.
+Features kept: 59 of 59: customer_tenure_days, random_noise, purchases_per_year, pace_90_vs_365, spend_share_90_365, margin, overdue_ratio, current_vs_usual, prior_return_rate, island_missing, missingindicator_purchases_per_year, missingindicator_pace_90_vs_365, missingindicator_spend_share_90_365, missingindicator_overdue_ratio, missingindicator_current_vs_usual, missingindicator_prior_return_rate, total_payable, total_gross, total_net, total_tax, total_shipping, discount_global, discount_line, cost, n_lines, n_invoices, days_since_previous_purchase, prior_purchase_count, prior_mean_gap_days, prior_std_gap_days, prior_total_spend, prior_mean_purchase_value, prior_std_purchase_value, prior_min_purchase_value, prior_max_purchase_value, purchase_count_30d, purchase_count_90d, purchase_count_180d, purchase_count_365d, spend_30d, spend_90d, spend_180d, spend_365d, missingindicator_days_since_previous_purchase, missingindicator_prior_mean_gap_days, missingindicator_prior_std_gap_days, missingindicator_prior_mean_purchase_value, missingindicator_prior_std_purchase_value, missingindicator_prior_min_purchase_value, missingindicator_prior_max_purchase_value, missingindicator_spend_365d, payment_type, salesperson, commercial_zone, transport_method, warehouse, commercial_region, country_or_region, anomaly_score
+
+Scoreboard:
+            run                  model tuned                                      features          anomaly feature_selection log_target  neg_mean_absolute_error     std   untuned     floor
+20261217_105400 hist_gradient_boosting  True rates+customers+island_missing+return_history isolation_forest               off       True                -1302.676 101.974 -1306.487 -1663.143
+20261217_105340 hist_gradient_boosting False rates+customers+island_missing+return_history isolation_forest               off       True                -1306.487  98.540 -1306.487 -1663.143
+20261216_194847 hist_gradient_boosting False                rates+customers+island_missing             none               off       True                -1309.588 100.146 -1309.588 -1663.143
+20261216_194751          random_forest False                rates+customers+island_missing             none               off       True                -1310.457  95.726 -1310.457 -1663.143
+20261217_105210          random_forest False rates+customers+island_missing+return_history              lof               off       True                -1310.739  95.185 -1310.739 -1663.143
+20261217_105230 hist_gradient_boosting False rates+customers+island_missing+return_history              lof               off       True                -1313.101  98.493 -1313.101 -1663.143
+20261216_193934          random_forest False                rates+customers+island_missing             none                on       True                -1317.531 111.384 -1317.531 -1663.143
+20261215_221934          random_forest False                rates+customers+island_missing             none                on       True                -1317.531 111.384 -1317.531 -1663.143
+20261216_194741          decision_tree False                rates+customers+island_missing             none               off       True                -1339.916 103.415 -1339.916 -1663.143
+20261216_194807      gradient_boosting False                rates+customers+island_missing             none               off       True                -1373.862 136.071 -1373.862 -1663.143
+20261216_194730                  ridge False                rates+customers+island_missing             none               off       True                -1388.810 172.739 -1388.810 -1663.143
+20261216_194859                xgboost False                rates+customers+island_missing             none               off       True                -1390.552 146.551 -1390.552 -1663.143

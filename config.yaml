@@ -41,7 +41,7 @@ cv:
   n_splits: 5
   embargo_days: 90
   random_state: 42
-  n_jobs = 1
+  n_jobs:  1
   selection_metric: "roc_auc"    # "roc_auc", "f1", "accuracy", "precision", "recall"
   metrics: [accuracy, balanced_accuracy, precision, recall, f1, roc_auc, average_precision]
 
@@ -70,6 +70,16 @@ preprocessing:
   min_frequency: 0.01       # one-hot: levels below 1% of the training rows -> "infrequent"
   random_state: 42
 
+
+# Row-wise feature engineering (src/preprocessing.py: add_features), after cleaning. Each group
+# is switched on or off for the ablation in notebooks/05_features.ipynb.
+features:
+  rates: true              # purchases_per_year, pace_90_vs_365, spend_share_90_365, margin, overdue_ratio, current_vs_usual
+  flags: false              # is_first_purchase, cost_is_zero
+  customers: true          # join clientes.csv by customer_id
+  customer_columns: ["commercial_region", "country_or_region"]   # one geographic level only (EDA 8)
+  island_missing: true     # flag: blank island in clientes.csv (needs customers: true)
+  return_history: true     # prior_return_rate: share of the customer's earlier purchases (train.csv) after which they returned wit
 
 classification_models:
   dummy:
@@ -104,17 +114,140 @@ classification_models:
     params: {n_estimators: 300, learning_rate: 0.05, max_depth: 3, subsample: 0.8, colsample_bytree: 0.8,
              min_child_weight: 5, random_state: 42, n_jobs: -1}
 
+# Regression models (spend_next_90d), compared in notebooks/08_regression.ipynb with
+# `python main.py --task regression`. Starting values, not tuned.
+regression_models:
+  dummy:
+    type: "dummy"
+    params: {strategy: "median"}    # the no-model floor: always the median spend of the training rows
+  ridge:
+    type: "ridge"
+    params: {alpha: 1.0}
+  decision_tree:
+    type: "decision_tree"
+    params: {max_depth: 5, min_samples_leaf: 50, random_state: 42}
+  random_forest:
+    type: "random_forest"
+    params: {n_estimators: 300, min_samples_leaf: 20, max_features: "sqrt", random_state: 42, n_jobs: -1}
+  gradient_boosting:
+    type: "gradient_boosting"
+    params: {n_estimators: 200, learning_rate: 0.05, max_depth: 3, subsample: 0.8, random_state: 42}
+  hist_gradient_boosting:
+    type: "hist_gradient_boosting"
+    params: {learning_rate: 0.05, max_depth: 3, min_samples_leaf: 50, l2_regularization: 1.0, random_state: 42}
+  xgboost:
+    type: "xgboost"
+    params: {n_estimators: 300, learning_rate: 0.05, max_depth: 3, subsample: 0.8, colsample_bytree: 0.8,
+             min_child_weight: 5, random_state: 42, n_jobs: -1}
+
+anomaly:
+  method: "isolation_forest"                  # none | isolation_forest | lof
+  n_neighbors: 20                 # lof: larger than the largest group of identical rows
+  random_state: 42                # isolation_forest
+  
 feature_selection:
   enabled: false
-  min_votes: 2
+  min_votes: 2                    # used when tuning is off
   random_state: 42
+  # Tuned together with the model when tuning.enabled is true (step "select" of the Pipeline)
+  search_space:
+    select__min_votes: {type: int, low: 1, high: 3}
+
+  # Learned step between preprocessing and the model (VoteSelector, course W8). Its min_votes is
+# tuned together with the model when tuning is on.
+#   (feature_selection above: enabled / min_votes / random_state)
+#
+# Hyperparameter tuning (course W5): Optuna, scored on inner temporal folds built only from the
+# rows each tuning may see (same embargo), and nested CV on the outer folds for the honest score.
+tuning:
+  enabled: true
+  n_trials: 50
+  inner_splits: 3                 # inner temporal folds (outer fold 1 has only ~940 training rows)
+  min_train_rows: 200             # inner folds with fewer training rows are dropped
+  random_state: 42
+  # Keys are Pipeline parameter names. Types: int / float (low, high, log) or categorical (choices).
+  search_spaces:
+    random_forest:
+      model__max_depth: {type: int, low: 3, high: 30}
+      model__min_samples_leaf: {type: int, low: 1, high: 100, log: true}
+      model__max_features: {type: categorical, choices: ["sqrt", 0.3, 0.5, 1.0]}
+    hist_gradient_boosting:
+      model__learning_rate: {type: float, low: 0.01, high: 0.3, log: true}
+      model__max_iter: {type: int, low: 50, high: 500, log: true}
+      model__max_leaf_nodes: {type: int, low: 4, high: 63, log: true}
+      model__min_samples_leaf: {type: int, low: 10, high: 200, log: true}
+      model__l2_regularization: {type: float, low: 0.000001, high: 10.0, log: true}
+    logistic_regression:
+      model__C: {type: float, low: 0.001, high: 10.0, log: true}
+    xgboost:
+      model__n_estimators: {type: int, low: 50, high: 600, log: true}
+      model__learning_rate: {type: float, low: 0.01, high: 0.3, log: true}
+      model__max_depth: {type: int, low: 1, high: 8}
+      model__min_child_weight: {type: float, low: 1.0, high: 50.0, log: true}
+      model__subsample: {type: float, low: 0.5, high: 1.0}
+      model__colsample_bytree: {type: float, low: 0.5, high: 1.0}
+      model__reg_lambda: {type: float, low: 0.01, high: 10.0, log: true}
+      # Regression (`python main.py --task regression`). Written as model__<param>: with
+  # regression.log_target on, main.py turns them into model__regressor__<param>.
+  regression_search_spaces:
+    ridge:
+      model__alpha: {type: float, low: 0.001, high: 100.0, log: true}
+    random_forest:
+      model__max_depth: {type: int, low: 3, high: 30}
+      model__min_samples_leaf: {type: int, low: 1, high: 100, log: true}
+      model__max_features: {type: categorical, choices: ["sqrt", 0.3, 0.5, 1.0]}
+    hist_gradient_boosting:
+      model__learning_rate: {type: float, low: 0.01, high: 0.3, log: true}
+      model__max_iter: {type: int, low: 50, high: 500, log: true}
+      model__max_leaf_nodes: {type: int, low: 4, high: 63, log: true}
+      model__min_samples_leaf: {type: int, low: 10, high: 200, log: true}
+      model__l2_regularization: {type: float, low: 0.000001, high: 10.0, log: true}
+    xgboost:
+      model__n_estimators: {type: int, low: 50, high: 600, log: true}
+      model__learning_rate: {type: float, low: 0.01, high: 0.3, log: true}
+      model__max_depth: {type: int, low: 1, high: 8}
+      model__min_child_weight: {type: float, low: 1.0, high: 50.0, log: true}
+      model__subsample: {type: float, low: 0.5, high: 1.0}
+      model__colsample_bytree: {type: float, low: 0.5, high: 1.0}
+      model__reg_lambda: {type: float, low: 0.01, high: 10.0, log: true}
 
 
 # Which of the classification_models main.py trains, evaluates and saves.
 classification:
-  model: "logistic_regression"
+  model: "random_forest"   # one of the keys in classification_models
+  threshold: 0.44          # F1 decision threshold, chosen in notebooks/07_threshold.ipynb (OOF, plateau middle)
+
+
+# Which of the regression_models `python main.py --task regression` trains, evaluates and saves.
+# Trained only on customers who returned and have an observed spend; predict.py applies it only
+# to the purchases the classifier predicts to return.
+regression:
+  model: "hist_gradient_boosting"            # one of the keys in regression_models
+  log_target: true                  # learn log(1 + spend), predict in euros (metrics always in euros)
+  selection_metric: "neg_mean_absolute_error"   # sklearn scorers: errors are negative (higher = better)
+  metrics: [neg_root_mean_squared_error, neg_mean_absolute_error, r2]
+   # Uncertainty of the spend (open-ended section): two quantile regressors give, for each
+  # predicted spend, an interval [lower, upper] that should hold the real spend in
+  # (upper - lower) of the cases (0.1-0.9 = an 80% interval). Same preprocessing and log target
+  # as the regressor, no feature selection. Its coverage is measured out-of-fold by main.py.
+  interval:
+    enabled: true
+    quantiles: [0.1, 0.9]
+    model: "hist_gradient_boosting"   # a key of regression_models with a quantile loss: hist_gradient_boosting or gradient_boosting
+
+# Explanations of the final model (course W13, notebook 14; src/explain.py). Plots in results/explain_<run>/.
+explain:
+  enabled: true
+  n_rows: 1000              # training rows SHAP explains for the global plots
+  n_background: 100         # rows that define "the average purchase" for SHAP
+  n_repeats: 5              # permutation importance: shuffles per column and fold
+  lime_num_features: 5      # features LIME's local linear model may use
+  random_state: 42
+  ids: []                   # IDs to explain; empty = one high and one low out-of-fold probability
 
 output:
   results_dir: "results"
   scoreboard: "results/runs.csv"
   classifier_path: "models/classifier.joblib"
+  regressor_path: "models/regressor.joblib"
+  interval_path: "models/regressor_interval.joblib"   # the two quantile regressors (regression.interval)

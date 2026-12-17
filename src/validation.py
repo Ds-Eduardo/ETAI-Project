@@ -1,9 +1,7 @@
 """
 Validation schemes.
 
-temporal_folds: forward-chaining (expanding-window) folds with an embargo, as decided in the
-EDA notebook (Section 9.1). Each training label looks 90 days ahead, so training rows less than
-`embargo_days` before a validation block are dropped from that fold's training set.
+temporal_folds for the decision of the format of the folds, and build_cv for the scheme in config.yaml's `cv` section. 
 """
 import numpy as np
 import pandas as pd
@@ -15,9 +13,6 @@ def temporal_folds(dates, n_splits: int = 5, embargo_days: int = 90):
     Sorts the rows by date and cuts them into n_splits + 1 blocks of equal size. The oldest
     block is only used for training; each of the other blocks is the validation set of one
     fold. Training = every row dated more than `embargo_days` before the block's first date.
-
-    Returns a list of (train_idx, val_idx) with positional indices, usable as `cv=` in sklearn
-    and with X.iloc[...].
     """
     dates = pd.to_datetime(pd.Series(dates)).reset_index(drop=True)
     if dates.isna().any():
@@ -56,12 +51,15 @@ def describe_folds(dates, folds) -> pd.DataFrame:
 
 
 def build_cv(cv_config: dict, y, meta: pd.DataFrame, data_config: dict):
+
     """
     Returns the folds for the scheme in config.yaml's `cv` section:
     - temporal:   forward-chaining folds with an embargo (temporal_folds)
     - grouped:    GroupKFold by customer, so a customer is never in train and validation at once
     - stratified: StratifiedKFold, as in the course notebooks (mixes periods; for comparison only)
     """
+
+
     scheme = cv_config["scheme"]
     if scheme == "temporal":
         return temporal_folds(meta[data_config["date_column"]].reset_index(drop=True),
@@ -74,4 +72,17 @@ def build_cv(cv_config: dict, y, meta: pd.DataFrame, data_config: dict):
                                random_state=cv_config["random_state"])
     raise ValueError(f"Unknown cv scheme: {scheme}. Options: temporal, grouped, stratified")
 
+
+
+
+
+def inner_temporal_folds(dates, n_splits: int, embargo_days: int, min_train_rows: int = 200):
+    """
+    Temporal folds built only from dates, with the same embargo
+    as the outer folds. Folds whose training part has fewer than minimum train rows are
+    dropped (the oldest blocks of a small training set), but at least the last fold is kept.
+    """
+    folds = temporal_folds(pd.Series(dates).reset_index(drop=True), n_splits, embargo_days)
+    kept = [(tr, va) for tr, va in folds if len(tr) >= min_train_rows]
+    return kept if kept else folds[-1:]
 

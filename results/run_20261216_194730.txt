@@ -1,0 +1,68 @@
+Run: 20261216_194730
+Task: regression (spend_next_90d)
+Model: ridge  type=ridge  params={'alpha': 1.0}
+Target: log(1 + spend) inside the model=True
+Data: data/raw/train.csv
+CV: 5 temporal folds  embargo_days=90
+Metrics: ['neg_root_mean_squared_error', 'neg_mean_absolute_error', 'r2']
+Selection metric: neg_mean_absolute_error
+Preprocessing: encoder=target  scaler=standard  log_transform=True
+Tuning: False  n_trials=50  inner_splits=3
+Feature selection: enabled=False  min_votes=2
+Engineered features: {'customer_columns': ['commercial_region', 'country_or_region'], 'customers': True, 'flags': False, 'island_missing': True, 'rates': True}
+============================================================
+
+Hyperparameters from config.yaml: {'alpha': 1.0}
+
+Cross-validation (default hyperparameters) (5 folds, selection metric: neg_mean_absolute_error)
+
+ fold     train  validation     gap  neg_root_mean_squared_error  neg_mean_absolute_error     r2
+    1  -717.611   -1674.921 957.310                    -6548.444                -1674.921 -8.810
+    2  -960.033   -1321.275 361.243                    -2331.714                -1321.275  0.130
+    3 -1034.591   -1398.691 364.100                    -2499.515                -1398.691  0.239
+    4 -1083.475   -1332.638 249.163                    -2548.103                -1332.638  0.203
+    5 -1093.907   -1216.525 122.618                    -2540.842                -1216.525  0.308
+
+                                 mean      std
+neg_root_mean_squared_error -3293.724 1821.553
+neg_mean_absolute_error     -1388.810  172.739
+r2                             -1.586    4.039
+
+neg_mean_absolute_error: train-validation gap mean = +410.887
+
+No-model floor (dummy, same folds) (5 folds, selection metric: neg_mean_absolute_error)
+
+ fold     train  validation     gap  neg_root_mean_squared_error  neg_mean_absolute_error     r2
+    1  -875.148   -1553.584 678.436                    -2480.213                -1553.584 -0.407
+    2 -1228.701   -1569.624 340.923                    -2722.003                -1569.624 -0.186
+    3 -1344.726   -1814.620 469.894                    -3150.266                -1814.620 -0.208
+    4 -1444.071   -1711.995 267.925                    -3086.564                -1711.995 -0.169
+    5 -1493.488   -1665.894 172.406                    -3262.319                -1665.894 -0.140
+
+                                 mean     std
+neg_root_mean_squared_error -2940.273 327.303
+neg_mean_absolute_error     -1663.143 107.341
+r2                             -0.222   0.106
+
+neg_mean_absolute_error: train-validation gap mean = +385.917
+
+Out-of-fold predictions, 2850 validated rows (euros):
+  RMSE 3,674.7   MAE 1,388.8   median absolute error 589.6   R² -0.856
+  true spend: median 1,056.6, mean 2,050.8   |   predicted: median 745.5, mean 1,253.8
+
+MAE by quartile of the true spend:
+               rows  true_median     MAE
+quartile                                
+Q1 (smallest)   713        153.4   370.6
+Q2              712        634.8   424.4
+Q3              713      1,708.3 1,139.2
+Q4 (largest)    712      4,712.1 3,622.9
+
+Final model: ridge refit on all 3425 training rows, saved to models/regressor.joblib.
+Features kept: 56 of 56: customer_tenure_days, random_noise, purchases_per_year, pace_90_vs_365, spend_share_90_365, margin, overdue_ratio, current_vs_usual, island_missing, missingindicator_purchases_per_year, missingindicator_pace_90_vs_365, missingindicator_spend_share_90_365, missingindicator_overdue_ratio, missingindicator_current_vs_usual, total_payable, total_gross, total_net, total_tax, total_shipping, discount_global, discount_line, cost, n_lines, n_invoices, days_since_previous_purchase, prior_purchase_count, prior_mean_gap_days, prior_std_gap_days, prior_total_spend, prior_mean_purchase_value, prior_std_purchase_value, prior_min_purchase_value, prior_max_purchase_value, purchase_count_30d, purchase_count_90d, purchase_count_180d, purchase_count_365d, spend_30d, spend_90d, spend_180d, spend_365d, missingindicator_days_since_previous_purchase, missingindicator_prior_mean_gap_days, missingindicator_prior_std_gap_days, missingindicator_prior_mean_purchase_value, missingindicator_prior_std_purchase_value, missingindicator_prior_min_purchase_value, missingindicator_prior_max_purchase_value, missingindicator_spend_365d, payment_type, salesperson, commercial_zone, transport_method, warehouse, commercial_region, country_or_region
+
+Scoreboard:
+            run         model tuned                       features anomaly feature_selection log_target  neg_mean_absolute_error     std   untuned     floor
+20261216_193934 random_forest False rates+customers+island_missing    none                on       True                -1317.531 111.384 -1317.531 -1663.143
+20261215_221934 random_forest False rates+customers+island_missing    none                on       True                -1317.531 111.384 -1317.531 -1663.143
+20261216_194730         ridge False rates+customers+island_missing    none               off       True                -1388.810 172.739 -1388.810 -1663.143

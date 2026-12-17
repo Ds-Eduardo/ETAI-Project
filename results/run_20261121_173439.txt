@@ -1,0 +1,74 @@
+Run: 20261121_173439
+Task: classification (repeat_purchase_90d)
+Model: logistic_regression  type=logistic_regression  params={'max_iter': 2000}
+Data: data/raw/train.csv
+CV: 5 temporal folds  embargo_days=90
+Metrics: ['accuracy', 'balanced_accuracy', 'precision', 'recall', 'f1', 'roc_auc', 'average_precision']
+Selection metric: roc_auc
+Preprocessing: encoder=target  scaler=standard  log_transform=True
+Feature selection: enabled=False  min_votes=2
+============================================================
+
+Hyperparameters from config.yaml: {'max_iter': 2000}
+
+Cross-validation (5 folds, selection metric: roc_auc)
+
+ fold  train  validation    gap  accuracy  balanced_accuracy  precision  recall    f1  roc_auc  average_precision
+    1  0.782       0.782  0.000     0.722              0.714      0.762   0.762 0.762    0.782              0.850
+    2  0.797       0.778  0.019     0.718              0.715      0.726   0.759 0.742    0.778              0.829
+    3  0.796       0.798 -0.002     0.724              0.730      0.801   0.694 0.744    0.798              0.860
+    4  0.796       0.778  0.019     0.713              0.714      0.735   0.702 0.718    0.778              0.814
+    5  0.796       0.787  0.009     0.722              0.723      0.801   0.717 0.757    0.787              0.859
+
+                   mean   std
+accuracy          0.720 0.004
+balanced_accuracy 0.719 0.007
+precision         0.765 0.035
+recall            0.727 0.032
+f1                0.745 0.017
+roc_auc           0.784 0.008
+average_precision 0.842 0.020
+
+roc_auc: train-validation gap mean = +0.009
+
+No-model floor (dummy, same folds) (5 folds, selection metric: roc_auc)
+
+ fold  train  validation   gap  accuracy  balanced_accuracy  precision  recall    f1  roc_auc  average_precision
+    1  0.500       0.500 0.000     0.584              0.500      0.584   1.000 0.738    0.500              0.584
+    2  0.500       0.500 0.000     0.534              0.500      0.534   1.000 0.696    0.500              0.534
+    3  0.500       0.500 0.000     0.576              0.500      0.576   1.000 0.731    0.500              0.576
+    4  0.500       0.500 0.000     0.520              0.500      0.520   1.000 0.685    0.500              0.520
+    5  0.500       0.500 0.000     0.604              0.500      0.604   1.000 0.753    0.500              0.604
+
+                   mean   std
+accuracy          0.564 0.035
+balanced_accuracy 0.500 0.000
+precision         0.564 0.035
+recall            1.000 0.000
+f1                0.721 0.029
+roc_auc           0.500 0.000
+average_precision 0.564 0.035
+
+roc_auc: train-validation gap mean = +0.000
+
+Out-of-fold predictions, 5390 validated rows (threshold 0.5):
+
+        predicted 0  predicted 1
+true 0         1671          680
+true 1          830         2209
+
+              precision    recall  f1-score   support
+
+           0       0.67      0.71      0.69      2351
+           1       0.76      0.73      0.75      3039
+
+    accuracy                           0.72      5390
+   macro avg       0.72      0.72      0.72      5390
+weighted avg       0.72      0.72      0.72      5390
+
+Final model: logistic_regression refit on all 6469 training rows, saved to models/classifier.joblib.
+Features kept: 42 of 42: customer_tenure_days, random_noise, total_payable, total_gross, total_net, total_tax, total_shipping, discount_global, discount_line, cost, n_lines, n_invoices, days_since_previous_purchase, prior_purchase_count, prior_mean_gap_days, prior_std_gap_days, prior_total_spend, prior_mean_purchase_value, prior_std_purchase_value, prior_min_purchase_value, prior_max_purchase_value, purchase_count_30d, purchase_count_90d, purchase_count_180d, purchase_count_365d, spend_30d, spend_90d, spend_180d, spend_365d, missingindicator_days_since_previous_purchase, missingindicator_prior_mean_gap_days, missingindicator_prior_std_gap_days, missingindicator_prior_mean_purchase_value, missingindicator_prior_std_purchase_value, missingindicator_prior_min_purchase_value, missingindicator_prior_max_purchase_value, missingindicator_spend_365d, payment_type, salesperson, commercial_zone, transport_method, warehouse
+
+Scoreboard:
+            run               model feature_selection encoder   scaler  roc_auc   std  floor
+20261121_173439 logistic_regression               off  target standard    0.784 0.008  0.500
